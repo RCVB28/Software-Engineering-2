@@ -343,3 +343,27 @@ caveat discovered during the real send.
   `SEED_RESIDENT_PHONE` (both kept in the gitignored `.env`; nothing personal is committed).
 - **Verified:** the seeded resident is found by email and a pasted ID token verifies against the
   configured audience.
+
+### textbee: intermittent "No enabled device found" and unreliable status
+- **Cause:** `TEXTBEE_DEVICE_ID` was empty, so every send relied on textbee resolving a default
+  device. When that lookup missed, the API returned `400 No enabled device found` before creating
+  any message (the failed recipient had no textbee message record at all).
+- **Fix (config only):** set `TEXTBEE_DEVICE_ID` in the gitignored `.env` to the actual device.
+  Passing `deviceId` explicitly is textbee's documented way to pin the sending phone.
+- **Separate caveat:** textbee's message history can report `failed` (`GENERIC_FAILURE`) for a
+  message the handset actually received. The website's `SUCCESS` only means textbee accepted and
+  queued the batch — still verify on the phone.
+- **Note:** a delivery record for a seeded placeholder number (e.g. `+639170000000`) is only an
+  *attempt*. Check its status; `FAILURE` means no SMS was sent.
+
+### Local resident login for demos (no Google token)
+- Resident auth is still Google-only by default. Added `POST /api/auth/resident/dev` that signs in
+  an existing resident by email and returns the same JWT. It is **disabled when
+  `NODE_ENV=production`** (returns 404).
+- The Resident tab shows a small "Developer sign-in" box only in Vite dev mode
+  (`import.meta.env.DEV`), so it disappears from production builds.
+- **Files:** `V2/apps/backend/src/modules/auth/auth.routes.ts`,
+  `V2/apps/frontend/src/services/api.ts`, `V2/apps/frontend/src/hooks/useAuth.tsx`,
+  `V2/apps/frontend/src/components/ResidentAuthForm.tsx`.
+- **Verified:** backend `typecheck` PASS; frontend `typecheck` PASS, `lint` PASS; a dev login for
+  the seeded resident returns 200 and the token works on `/api/auth/me`; unknown email returns 404.

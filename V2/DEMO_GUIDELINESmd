@@ -1,0 +1,100 @@
+The Final Project Presentation & Working Model Demo is the culmination of the term’s Software Engineering work. Teams will walk through their architecture, demonstrate a live, functioning build of their system against core user scenarios, and handle technical Q&A.
+
+    Primary Goal: Prove that the software works end-to-end, solves the stated problem, and reflects sound engineering practices.
+
+    Key Deliverable: A live working-model demonstration plus supporting project artifacts (code repository, documentation/architecture notes, and any required submission files via the assigned team's google drive
+
+    Assessment Focus: Functional completeness, stability during live execution, clarity of technical explanation, teamwork/role clarity, and readiness to answer engineering questions.
+
+Presentation & Demo Flow
+1.Set Up and Verify the Environment: Confirm your build is running locally or in a reliable staging environment, test network/API dependencies, open your primary user flows in advance, and keep a local/offline fallback or recorded backup ready in case of connectivity issues.
+2.Frame the Problem and System Scope:Keep this brief so the live demo gets priority. State the target problem, primary user persona, and the core features included in your working model versus stretch goals deferred for future iterations.
+3.Walk Through Architecture and Key Design Choices:
+
+Briefly explain how the system is structured (frontend, backend, database, external integrations, or key modules) and highlight one or two engineering trade-offs or technical challenges your team solved.
+4.Execute the Live Working-Model Demo:
+
+Demonstrate real end-to-end workflows using realistic test data—avoid jumping through disconnected screens. Show normal ("happy path") usage as well as how the system handles edge cases, validation, or errors.
+5.Review Limitations, Next Steps, and Submission Artifacts:
+
+Point out known bugs, performance constraints, or incomplete features transparently, note where the codebase and documentation live, and confirm what each team member built or presented.
+6.Answer Technical Q&A:
+
+Field questions from the instructor or panel on implementation details, data flow, testing, design decisions, and how specific features behave under different inputs.
+Instructions & Expectations for Teams
+
+    Prioritize the live build as we have the slide heavy decks already presented from Week 12 (except for CEMS and Heatmap teams): Keep introductory context concise so the bulk of the slot showcases working software.
+
+    Use clean, realistic test data: Prepare accounts, sample records, and test inputs ahead of time. Testing activities can be part of your recorded demo.
+
+    Assign clear speaking and operating roles: Decide who drives the demo, who speaks to project overview, and how teammates step in during Q&A.
+    Ensure your final files, links, or notes are updated - use your assigned google drive link
+
+---
+
+## Key points to keep in mind when we present LEARW (appended 2026-12-02, updated 2026-12-02)
+
+Practical reminders drawn from the guidelines above and from the debugging/SMS work in `DEBUG.md`.
+Keep this handy on demo day.
+
+### 1. Verify the environment before the slot starts
+- PostgreSQL service `postgresql-x64-16` running; DB `se2` has schema + seed (`npx prisma db push`, `npm run prisma:seed`).
+- Backend from `V2/apps/backend`, frontend from `V2/apps/frontend` (`npm run dev` in each).
+- Open `GET /health`, `GET /health/db`, login, and the alerts list in advance; both health checks return `{"status":"ok"}`.
+- Log in early as `superadmin@example.com` / `Password123!` and keep the token handy.
+- Have a **recorded fallback** (short clip/screenshots) ready in case WiFi, DB, or phone fails on stage.
+
+### 2. SMS provider plan for the demo
+- The textbee connection is **proven working**: API key valid, device `enabled: true` with a fresh heartbeat, and a **real SMS was received on the phone**.
+- `.env` currently uses `MESSAGING_PROVIDER=textbee` + a real key. A live send needs **internet + phone online + SIM load/credit**.
+- **Two-layer approach (recommended):**
+  1. **Connection proof, no SMS:** `GET https://api.textbee.dev/api/v1/gateway/devices` with `x-api-key` → show the registered OPPO device `enabled: true` and a recent `lastHeartbeat`.
+  2. **Live send:** `POST /api/admin/messaging/test` to your own number → `SUCCESS` + batch id, then **hold up the phone** when the message arrives.
+- **Key nuance:** `SUCCESS` means **accepted/queued**, not delivered. textbee's status label can be stale or misleading on a **self-send** — we observed "Failed to send" while the message actually arrived. Judge success by **receipt on the phone**, not the app's label.
+- **Safety net:** keep `MESSAGING_PROVIDER=mock` as a fallback (free, deterministic, still writes delivery records) if the carrier or phone misbehaves. Switching is one `.env` line + restart.
+
+### 3. Show one connected end-to-end story, not disconnected screens
+Seed data: 3 barangays, 3 admins, 3 consented residents with phone `+639170000000`.
+1. Login → `GET /api/admin/messaging/status` (shows the active provider).
+2. `POST /api/admin/alerts` with `{"content":"...","category":"FIRE","targets":[{"residentRole":"RESIDENT"}]}` → `DRAFT`.
+3. `GET /api/admin/alerts/<id>/recipients` → `count: 1`.
+4. `POST /api/admin/alerts/<id>/confirm` → `COMPLETED`.
+5. `GET /api/admin/alerts/<id>/deliveries` → `SUCCESS` row with `providerMessageId` and idempotency key.
+6. Show the audit entries created along the way. `V2/requests.http` has all of these ready to run.
+
+### 4. Include one edge case and one error path
+- Bad phone: `POST /api/admin/messaging/test` with `{"to":"123"}` → 400 (E.164 required).
+- Wrong role: same endpoint as `mayor@example.com` (HIGH_LEVEL) → 403; only SUPERADMIN may send test messages.
+- Out-of-scope target: as `captain@example.com` (LOW_LEVEL), target another barangay → 403.
+- Simulated failure: set `MESSAGING_MOCK_FAILURES=2`, restart, confirm → shows retries and a `FAILURE` record; **reset to 0 afterwards**.
+
+### 5. Architecture talking points
+- Stack: React frontend → Express + TypeScript REST API → Prisma/PostgreSQL; JWT for admins, Google ID-token verification for residents.
+- Messaging sits behind one `MessagingProvider` interface (`send(to, body) → SendResult`) with `mock`, `twilio`, and `textbee` implementations. One `.env` line switches providers — no business-logic changes.
+- Broadcasts use **idempotency keys** (`alertId:residentId:phone`) so retries never duplicate messages or records, plus bounded retries and audit logging.
+- V1 is the untouched original (commit `17c8795`); V2 is the fixed copy on branch `add-v2`. Evidence is in `V2/DEBUG.md` with date-tagged entries.
+
+### 6. Q&A quick answers (keep these one-liners ready)
+| Likely question | Short answer |
+| --- | --- |
+| Is the SMS API really connected? | "Yes — textbee shows our registered device enabled with a live heartbeat, and we've received a real SMS sent through it." |
+| What does `SUCCESS` mean? | "textbee accepted and queued the batch. Delivery depends on the phone being online with SIM load; for a self-send the app's status label can even say 'Failed to send' while the message still arrives, so we verify on the handset." |
+| Why textbee and not Twilio? | "Twilio signup is region-blocked for us. textbee uses our own Android phone/SIM with no carrier KYC. Trade-off: the phone must stay online with load, and we have no delivery webhook yet." |
+| What if the SIM has no load? | "The API still returns `SUCCESS` because textbee queued it, but the carrier cannot deliver. That is a carrier/SIM limit, not an application bug." |
+| How do you avoid duplicate texts on retry? | "Each recipient gets a deterministic idempotency key (`alertId:residentId:phone`); successful records are skipped, and retries are bounded." |
+| Is the demo using real or fake SMS? | "The pipeline is real. For reliability we may switch the provider to `mock` on stage — it exercises the same code path and still writes delivery records." |
+| What's the difference between V1 and V2? | "V1 is the untouched original at `17c8795`; V2 is the fixed copy, with every change logged by date in `V2/DEBUG.md`." |
+| How is it tested? | "10 suites / 42 unit tests pass without a DB; contract/integration tests are gated behind `RUN_DB_TESTS=1`." |
+| What are the known limitations? | "No delivery webhook/polling yet; textbee needs a phone online with load; resident Google sign-in needs a real client ID; Twilio is untested due to regional signup." |
+
+### 7. State limitations transparently (guideline #5)
+- `SUCCESS` = accepted/queued, not delivered; no delivery-status polling/webhook implemented.
+- textbee's status label can misreport (we saw "Failed to send" on a message that actually arrived) — verify on the phone.
+- Resident Google sign-in needs a real `GOOGLE_CLIENT_ID`; otherwise use seeded resident sessions.
+- Unit suite is **10 suites / 42 tests**; DB tests are gated behind `RUN_DB_TESTS=1`.
+- Twilio remains available but was untested here due to regional signup constraints.
+
+### 8. Roles and artifacts
+- Assign clearly: one **driver** at the keyboard, one **narrator** for scope/architecture, one for **limitations + Q&A**.
+- Point to: repo `RCVB28/Software-Engineering-2` (branch `add-v2`), `V2/README.md`, `V2/DEBUG.md`, the `*-SMS-SETUP.md` guides, `V2/requests.http`, the OpenAPI contract, and the team's Google Drive link.
+- Keep the intro short — the guidelines say the **live build is the deliverable**, not another slide deck.

@@ -12,7 +12,7 @@ interface ResidentAuthFormProps {
 }
 
 export function ResidentAuthForm({ mode }: ResidentAuthFormProps) {
-  const { loginResident } = useAuth();
+  const { loginResident, loginResidentDev } = useAuth();
   const navigate = useNavigate();
   const [idToken, setIdToken] = useState('');
   const [barangayId, setBarangayId] = useState('');
@@ -20,6 +20,7 @@ export function ResidentAuthForm({ mode }: ResidentAuthFormProps) {
   const [displayName, setDisplayName] = useState('');
   const [buildingTag, setBuildingTag] = useState('');
   const [barangays, setBarangays] = useState<Barangay[]>([]);
+  const [devEmail, setDevEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -62,6 +63,19 @@ export function ResidentAuthForm({ mode }: ResidentAuthFormProps) {
       } else {
         setError(caught instanceof ApiError ? caught.message : 'Could not sign in.');
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDevLogin = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginResidentDev(devEmail.trim());
+      navigate('/resident');
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not sign in.');
     } finally {
       setBusy(false);
     }
@@ -168,6 +182,29 @@ export function ResidentAuthForm({ mode }: ResidentAuthFormProps) {
             onClick={() => handleResidentLogin(idToken)}
           >
             {busy ? 'Signing in…' : 'Continue with token'}
+          </button>
+        </div>
+      )}
+
+      {mode === 'login' && import.meta.env.DEV && (
+        <div className="space-y-3 rounded-md border border-amber-800/60 bg-amber-950/30 p-3">
+          <p className="text-xs text-amber-200">
+            Developer sign-in (local only) — sign in as an existing resident without a Google
+            token.
+          </p>
+          <input
+            className="input"
+            placeholder="resident email"
+            value={devEmail}
+            onChange={(event) => setDevEmail(event.target.value)}
+          />
+          <button
+            type="button"
+            className="button w-full"
+            disabled={busy || !devEmail}
+            onClick={handleDevLogin}
+          >
+            {busy ? 'Signing in…' : 'Sign in as resident'}
           </button>
         </div>
       )}

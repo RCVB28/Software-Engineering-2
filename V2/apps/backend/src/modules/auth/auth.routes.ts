@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { ActorType, ResidentRole } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { env } from '../../config/env';
 import { AppError, asyncHandler } from '../../middleware/error';
 import { authenticate } from '../../middleware/auth';
 import { assert, isEmail, optionalEnum, optionalString, requireString } from '../../middleware/validation';
@@ -111,6 +112,43 @@ authRouter.post(
       actorType: ActorType.RESIDENT,
       actorId: resident.id,
       action: 'RESIDENT_LOGIN',
+      entityType: 'Resident',
+      entityId: resident.id
+    });
+
+    res.json(
+      authResponse({
+        id: resident.id,
+        kind: 'RESIDENT',
+        role: resident.role,
+        email: resident.email,
+        displayName: resident.displayName,
+        barangayId: resident.barangayId
+      })
+    );
+  })
+);
+
+// Local-development convenience: sign in as an existing resident by email, so demos and manual
+// testing do not need a fresh Google ID token every hour. Disabled when NODE_ENV=production.
+authRouter.post(
+  '/auth/resident/dev',
+  asyncHandler(async (req, res) => {
+    if (env.NODE_ENV === 'production') {
+      throw new AppError(404, 'Not found', 'NOT_FOUND');
+    }
+    const body = req.body ?? {};
+    const email = requireString(body.email, 'email').toLowerCase();
+    assert(isEmail(email), 'email must be a valid address');
+
+    const resident = await prisma.resident.findUnique({ where: { email } });
+    if (!resident) throw new AppError(404, 'Resident not found', 'NOT_FOUND');
+    if (!resident.isActive) throw new AppError(403, 'Resident account is inactive', 'FORBIDDEN');
+
+    await recordAudit(prisma, {
+      actorType: ActorType.RESIDENT,
+      actorId: resident.id,
+      action: 'RESIDENT_DEV_LOGIN',
       entityType: 'Resident',
       entityId: resident.id
     });
