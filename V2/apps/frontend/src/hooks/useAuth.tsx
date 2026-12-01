@@ -16,6 +16,7 @@ interface AuthContextValue {
     idToken: string,
     profile?: { barangayId?: string; role?: ResidentRole; buildingTag?: string; displayName?: string }
   ) => Promise<UserSummary>;
+  loginResidentDev: (email: string) => Promise<UserSummary>;
   logout: () => void;
   refresh: () => Promise<void>;
 }
@@ -79,8 +80,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return summary;
   };
 
+  const loginResidentDev = async (email: string) => {
+    const auth = await api.auth.residentDev(email);
+    const summary = persist(auth);
+    setUser(summary);
+    return summary;
+  };
+
   const value = useMemo(
-    () => ({ user, loading, loginAdmin, loginResident, logout, refresh }),
+    () => ({ user, loading, loginAdmin, loginResident, loginResidentDev, logout, refresh }),
     [user, loading]
   );
 

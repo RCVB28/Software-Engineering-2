@@ -98,6 +98,11 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ idToken, ...profile })
       }),
+    residentDev: (email: string) =>
+      request<AuthToken>('/auth/resident/dev', {
+        method: 'POST',
+        body: JSON.stringify({ email })
+      }),
     me: () => request<UserSummary>('/auth/me')
   },
   barangays: {

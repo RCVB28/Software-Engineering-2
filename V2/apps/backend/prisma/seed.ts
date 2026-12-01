@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { PrismaClient, AdminRole, ResidentRole, AlertCategory } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
@@ -71,7 +72,48 @@ async function main() {
     }
   }
 
-  console.log('Seed complete:', { locality: locality.name, barangays: barangays.length, admins: admins.length, residents: residents.length });
+  // Optional personal resident account for local demos. Set SEED_RESIDENT_EMAIL (and optionally
+  // SEED_RESIDENT_PHONE) in the gitignored .env; nothing personal is committed.
+  const ownerEmail = process.env.SEED_RESIDENT_EMAIL?.trim().toLowerCase();
+  if (ownerEmail) {
+    const ownerPhone = process.env.SEED_RESIDENT_PHONE?.trim() || '+639170000000';
+    const owner = await prisma.resident.upsert({
+      where: { email: ownerEmail },
+      update: { isActive: true },
+      create: {
+        email: ownerEmail,
+        googleSubject: 'seed-owner',
+        role: ResidentRole.RESIDENT,
+        barangayId: barangays[0].id,
+        displayName: 'Demo Resident'
+      }
+    });
+    await prisma.phoneNumber.upsert({
+      where: { residentId_number: { residentId: owner.id, number: ownerPhone } },
+      update: {},
+      create: { residentId: owner.id, number: ownerPhone, isPrimary: true }
+    });
+    await prisma.consent.upsert({
+      where: { residentId: owner.id },
+      update: { granted: true },
+      create: { residentId: owner.id, granted: true, policyVersion: 'v1' }
+    });
+    for (const category of Object.values(AlertCategory)) {
+      await prisma.alertPreference.upsert({
+        where: { residentId_category: { residentId: owner.id, category } },
+        update: { optedIn: true },
+        create: { residentId: owner.id, category, optedIn: true }
+      });
+    }
+  }
+
+  console.log('Seed complete:', {
+    locality: locality.name,
+    barangays: barangays.length,
+    admins: admins.length,
+    residents: residents.length,
+    ownerSeeded: Boolean(ownerEmail)
+  });
 }
 
 main()

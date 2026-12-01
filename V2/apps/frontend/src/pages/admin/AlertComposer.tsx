@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { StatusBadge } from '../../components/StatusBadge';
 import { formatDate } from '../../components/format';
 import { ApiError, api } from '../../services/api';
@@ -41,6 +41,9 @@ export function AlertComposer() {
   const [recent, setRecent] = useState<Alert[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const editId = searchParams.get('draft');
 
   const loadRecent = () => {
     api.alerts
@@ -53,6 +56,40 @@ export function AlertComposer() {
     api.barangays.list().then(setBarangays).catch(() => setBarangays([]));
     loadRecent();
   }, []);
+
+  useEffect(() => {
+    if (!editId) return;
+    let cancelled = false;
+    api.alerts
+      .get(editId)
+      .then((alert) => {
+        if (cancelled) return;
+        if (alert.status !== 'DRAFT') {
+          navigate(`/admin/alerts/${alert.id}/deliveries`, { replace: true });
+          return;
+        }
+        setDraft(alert);
+        setContent(alert.content);
+        setCategory(alert.category);
+        setTargets(
+          alert.targets.length > 0
+            ? alert.targets.map((target) => ({
+                barangayId: target.barangayId ?? '',
+                residentRole: target.residentRole ?? ''
+              }))
+            : [{ ...emptyTarget }]
+        );
+        setPreview(null);
+      })
+      .catch((caught) => {
+        if (!cancelled) {
+          setError(caught instanceof ApiError ? caught.message : 'Could not load the draft.');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [editId, navigate]);
 
   const updateTarget = (index: number, field: keyof TargetRow, value: string) => {
     setTargets((current) =>
@@ -135,6 +172,7 @@ export function AlertComposer() {
     setPreview(null);
     setContent('');
     setTargets([{ ...emptyTarget }]);
+    navigate('/admin/compose');
   };
 
   return (
@@ -142,7 +180,7 @@ export function AlertComposer() {
       <section className="card">
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold text-white">Compose Alert</h1>
+            <h1 className="text-xl font-bold text-white">{draft ? 'Edit Draft' : 'Compose Alert'}</h1>
             <p className="text-sm text-slate-400">
               Draft the message, preview recipients, then explicitly confirm the broadcast.
             </p>
@@ -307,7 +345,11 @@ export function AlertComposer() {
           {recent.map((alert) => (
             <Link
               key={alert.id}
-              to={`/admin/alerts/${alert.id}/deliveries`}
+              to={
+                alert.status === 'DRAFT'
+                  ? `/admin/compose?draft=${alert.id}`
+                  : `/admin/alerts/${alert.id}/deliveries`
+              }
               className="block rounded-lg border border-slate-800 p-3 transition hover:border-slate-600"
             >
               <div className="flex items-center justify-between gap-2">
