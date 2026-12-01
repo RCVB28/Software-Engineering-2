@@ -316,3 +316,30 @@ caveat discovered during the real send.
   tests PASS (10 suites / 42 tests).
 - `git status` was clean before this log entry; `.env` (which holds the real API key) is gitignored
   via `V2/.gitignore`, so the key was never committed.
+
+---
+
+## DEBUGGING - 2026-12-02
+
+### Issue: a draft alert could not be re-opened for editing
+- **Symptom:** clicking a `DRAFT` in "Recent alerts" opened the read-only Delivery Results page.
+  The backend already supported `PATCH /api/admin/alerts/:id` (DRAFT-only) and the composer already
+  had an "Update draft" path, but nothing loaded an existing draft back into the composer — editing
+  only worked for a draft created in the same session.
+- **Fix (frontend only; no API or schema change):** draft rows now link to
+  `/admin/compose?draft=<id>`. The composer reads the `draft` query param, loads the alert, hydrates
+  content/category/targets, and shows "Update draft". Non-draft rows still link to delivery results;
+  a non-draft id in the query is redirected to its delivery page defensively.
+- **Files:** `V2/apps/frontend/src/pages/admin/AlertComposer.tsx`.
+- **Verified:** frontend `typecheck` PASS, `lint` PASS, production `build` PASS.
+
+### Resident demo account and Google sign-in dev fallback
+- Resident authentication is **Google-only** (residents have no password), so a seeded resident is
+  not directly loginable without a Google client.
+- `GOOGLE_CLIENT_ID` now uses the public Google **OAuth 2.0 Playground** client in local dev, so ID
+  tokens pasted from `https://developers.google.com/oauthplayground/` verify. Keep the frontend
+  `VITE_GOOGLE_CLIENT_ID` unset to use the paste-token fallback.
+- `prisma/seed.ts` can optionally create a personal resident from `SEED_RESIDENT_EMAIL` and
+  `SEED_RESIDENT_PHONE` (both kept in the gitignored `.env`; nothing personal is committed).
+- **Verified:** the seeded resident is found by email and a pasted ID token verifies against the
+  configured audience.
