@@ -284,22 +284,32 @@ caveat discovered during the real send.
   dispatched the batch through the registered phone, not merely that our API returned `OK`.
 - The user confirmed the message **arrived on the phone**.
 
-### Caveat discovered: carrier load / credit
-- Even though our API returned `SUCCESS` and textbee's counter incremented, the user reported that
-  the **textbee Android app subsequently showed "Failed to send"**, which they attributed to the SIM
-  having **no prepaid load/credit** left. Both observations are recorded as reported.
-- Therefore a `SUCCESS` from our API (and from textbee's `/send-sms` endpoint) means **accepted and
-  queued**, **not** guaranteed handset delivery. Final delivery additionally depends on the phone
-  being online, having signal, and the SIM having enough load. textbee reports that rejection
-  asynchronously in the app/dashboard; `provider.send()` cannot see it.
+### Caveat discovered: status label vs. actual delivery
+- The live test was a **self-send**: the destination `+639982305607` is the user's own number.
+- Our API returned `SUCCESS`, textbee's counter incremented (`0 → 1`), and the user **received the
+  message on the phone**.
+- However, textbee/the phone showed **"Failed to send"** for that same self-send. The user first
+  attributed this to an empty prepaid balance, then confirmed the message *did* arrive. The label is
+  therefore a **status-reporting inconsistency** — possibly a self-send quirk (the phone sends to its
+  own number and loops back); the exact cause was not confirmed — and **not** proof that the SMS was
+  not delivered.
+- The general point still holds: a `SUCCESS` from our API (and from textbee's `/send-sms` endpoint)
+  means **accepted and queued**, **not** guaranteed handset delivery. Final delivery additionally
+  depends on the phone being online, having signal, and the SIM having enough load. textbee reports
+  that asynchronously in the app/dashboard; `provider.send()` cannot see it.
 - **Impact on LEARW:** `DeliveryStatus.SUCCESS` is written as soon as textbee accepts the batch, so
   it must **not** be treated as proof of carrier delivery for textbee. (The same distinction applies
   conceptually to Twilio's "accepted" state, though Twilio exposes delivery callbacks.)
   A future improvement would be to poll textbee's delivery-status endpoint or add a webhook.
+- **Practical note for demos:** textbee's displayed status can be stale or misleading, especially for
+  self-sends. Treat **actual receipt on the phone** as the authoritative success signal, and do not
+  rely on the textbee status label in front of an audience.
 
 ### Documentation updated
-- `TEXTBEE-SMS-SETUP.md` — added the SIM-load caveat to the "SUCCESS means queued" note, the
+- `TEXTBEE-SMS-SETUP.md` — corrected the caveat: `SUCCESS` means queued, and the app's
+  "Failed to send" label can be wrong for self-sends. Updated the "SUCCESS means queued" note, the
   free-tier reminders, and the troubleshooting table.
+- `DEMO_GUIDELINESmd` — added a Q&A quick-answer section and corrected the textbee demo guidance.
 
 ### Verification
 - No source changes, so the checks from the previous entry still apply: typecheck PASS, lint PASS,
