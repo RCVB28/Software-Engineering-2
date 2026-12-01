@@ -197,6 +197,10 @@ dashboard for `pending → sent → delivered`. The backend writes `DeliveryStat
 textbee accepts the batch — it cannot see a later carrier rejection, which textbee reports only in
 the app/dashboard.
 
+> **Status labels can be misleading.** textbee's displayed status is not always reliable, especially
+> for **self-sends** (sending to the phone's own number): a message can be received on the handset
+> while textbee still shows "Failed to send". Confirm delivery by checking the phone itself.
+
 ---
 
 ## 7. Free-tier reminders
@@ -204,8 +208,9 @@ the app/dashboard.
 - Free plan: **50 messages/day**, **300/month**, **1 device**.
 - The phone must stay online; offline messages queue until it returns.
 - SMS goes out on the phone's own carrier plan, so normal carrier SMS rates may apply to that SIM.
-- **The SIM needs prepaid load/credit.** With no load, textbee still accepts the batch and our API
-  returns `SUCCESS`, but the app shows "Failed to send" — see the troubleshooting table below.
+- **The SIM needs prepaid load/credit for real delivery.** With no load, textbee still accepts the
+  batch and our API returns `SUCCESS`, but nothing reaches the carrier. Note that the app's status
+  label is not always reliable — see the troubleshooting table below.
 
 ---
 
@@ -226,5 +231,5 @@ the free, simulated provider in [`MOCK-SMS-SETUP.md`](./MOCK-SMS-SETUP.md).
 | Check B returns `401` | Wrong/revoked API key. Re-copy from the dashboard. |
 | Check B works but send returns `400` | No enabled device — install/register the app and enable the gateway. |
 | Messages stay `pending` | The phone is offline, has no signal, or the app's SMS permission is off. |
-| API returned `SUCCESS` but the app says "Failed to send" | The SIM has no load/credit, no signal, or the phone is in power-save mode. `SUCCESS` only means textbee queued the batch; the carrier rejection is reported later by the app. |
+| API returned `SUCCESS` but the app says "Failed to send" | `SUCCESS` only means textbee queued the batch. Check the handset first — for self-sends the label can be wrong and the message may still arrive. Otherwise check SIM load/credit, signal, and power-save mode. |
 | `429` | Free-plan limit reached (50/day, 300/month). |
